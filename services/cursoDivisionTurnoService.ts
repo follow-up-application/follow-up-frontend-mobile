@@ -42,6 +42,10 @@ export function deleteCursoDivisionTurno(id: number): Promise<void> {
     return apiRequestVoid(`/cursoDivisionTurno/${id}`, { method: 'DELETE' });
 }
 
+export function inhabilitarCursoDivisionTurno(id: number): Promise<void> {
+    return apiRequestVoid(`/cursoDivisionTurno/${id}/inhabilitar`, { method: 'PATCH' });
+}
+
 /** GET /cursoDivisionTurno/{id}/materias — administrador y docente. */
 export function getMateriasByCursoDivisionTurno(id: number): Promise<Materia[]> {
     return apiRequest<Materia[]>(`/cursoDivisionTurno/${id}/materias`);
