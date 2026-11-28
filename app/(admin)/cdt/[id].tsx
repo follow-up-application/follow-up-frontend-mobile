@@ -1,3 +1,4 @@
+import { PrimaryButton } from '@/components/atoms/PrimaryButton';
 import { Colors } from '@/constants/Colors';
 import { getCursoDivisionTurno } from '@/services/cursoDivisionTurnoService';
 import { ApiRequestError, mensajeDeError } from '@/services/httpClient';
@@ -149,6 +150,19 @@ export default function CdtDetalleScreen() {
                 </Text>
               </View>
             </View>
+
+            <PrimaryButton
+              title="Ver materias del CDT"
+              onPress={() => router.push({
+                pathname: '/(admin)/cdt/[id]/materias' as any,
+                params: {
+                  id: idTexto,
+                  curso: cdt.curso,
+                  division: cdt.division,
+                  turno: cdt.turno,
+                },
+              })}
+            />
           </ScrollView>
         ) : null}
       </SafeAreaView>
