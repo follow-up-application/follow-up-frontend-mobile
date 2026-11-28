@@ -1,6 +1,6 @@
 import { Colors } from '@/constants/Colors';
 import { ApiRequestError, mensajeDeError } from '@/services/httpClient';
-import { getTutores } from '@/services/tutorService';
+import { getTutores, getTutoresInhabilitados, habilitarTutor } from '@/services/tutorService';
 import type { Tutor } from '@/types/tutor';
 import { getSession } from '@/utils/session';
 import { MaterialIcons } from '@expo/vector-icons';
@@ -8,6 +8,7 @@ import { useFocusEffect, useRouter } from 'expo-router';
 import React, { useCallback, useState } from 'react';
 import {
   ActivityIndicator,
+  Alert,
   FlatList,
   StyleSheet,
   Text,
@@ -16,6 +17,8 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+
+type EstadoTutores = 'activos' | 'inhabilitados';
 
 const PALETA_AVATARES = ['#6750A4', '#B3261E', '#386A20', '#625B71', '#E65100'];
 
@@ -31,11 +34,14 @@ export default function ListadoTutoresScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
 
-  const [tutores, setTutores] = useState<Tutor[]>([]);
+  const [estado, setEstado] = useState<EstadoTutores>('activos');
+  const [activos, setActivos] = useState<Tutor[]>([]);
+  const [inhabilitados, setInhabilitados] = useState<Tutor[]>([]);
   const [busqueda, setBusqueda] = useState('');
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState('');
+  const [habilitandoId, setHabilitandoId] = useState<string | null>(null);
 
   const cargar = useCallback(async (modo: 'initial' | 'refresh' = 'initial') => {
     if (modo === 'refresh') setRefreshing(true);
@@ -50,7 +56,13 @@ export default function ListadoTutoresScreen() {
         return;
       }
 
-      setTutores(await getTutores());
+      const [activosData, inhabilitadosData] = await Promise.all([
+        getTutores(),
+        getTutoresInhabilitados(),
+      ]);
+
+      setActivos(activosData);
+      setInhabilitados(inhabilitadosData);
     } catch (err) {
       if (err instanceof ApiRequestError && err.status === 401) {
         router.replace('/login');
@@ -70,11 +82,59 @@ export default function ListadoTutoresScreen() {
     }, [cargar])
   );
 
+  const verInhabilitados = estado === 'inhabilitados';
+  const tutores = verInhabilitados ? inhabilitados : activos;
   const filtrados = tutores.filter((tutor) => {
     const texto = `${tutor.first_name} ${tutor.last_name} ${tutor.dni} ${tutor.email} ${tutor.telephone}`.toLowerCase();
 
     return texto.includes(busqueda.trim().toLowerCase());
   });
+
+  const habilitar = async (tutor: Tutor) => {
+    setHabilitandoId(tutor.id);
+
+    try {
+      await habilitarTutor(tutor.id);
+      setInhabilitados((prev) => prev.filter((item) => item.id !== tutor.id));
+      setActivos((prev) =>
+        prev.some((item) => item.id === tutor.id) ? prev : [...prev, tutor]
+      );
+      setEstado('activos');
+      Alert.alert(
+        'Tutor habilitado',
+        `${tutor.first_name} ${tutor.last_name} puede volver a iniciar sesión.`,
+        [{ text: 'OK' }]
+      );
+    } catch (err) {
+      if (err instanceof ApiRequestError) {
+        if (err.status === 401) {
+          router.replace('/login');
+          return;
+        }
+        if (err.status === 403) {
+          Alert.alert('Error', 'No tenés permisos para habilitar tutores.');
+          return;
+        }
+      }
+
+      Alert.alert('Error', mensajeDeError(err, 'No se pudo habilitar el tutor.'));
+    } finally {
+      setHabilitandoId(null);
+    }
+  };
+
+  const confirmarHabilitacion = (tutor: Tutor) => {
+    const nombre = `${tutor.first_name} ${tutor.last_name}`;
+
+    Alert.alert(
+      'Habilitar tutor',
+      `¿Querés volver a habilitar a ${nombre}? Podrá iniciar sesión nuevamente.`,
+      [
+        { text: 'Cancelar', style: 'cancel' },
+        { text: 'Habilitar', onPress: () => habilitar(tutor) },
+      ]
+    );
+  };
 
   return (
     <View style={styles.root}>
@@ -111,6 +171,24 @@ export default function ListadoTutoresScreen() {
               </TouchableOpacity>
             )}
           </View>
+          <View style={styles.tabs}>
+            <TouchableOpacity
+              style={[styles.tab, !verInhabilitados && styles.tabActivo]}
+              onPress={() => setEstado('activos')}
+            >
+              <Text style={[styles.tabText, !verInhabilitados && styles.tabTextActivo]}>
+                Activos
+              </Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={[styles.tab, verInhabilitados && styles.tabActivo]}
+              onPress={() => setEstado('inhabilitados')}
+            >
+              <Text style={[styles.tabText, verInhabilitados && styles.tabTextActivo]}>
+                Inhabilitados
+              </Text>
+            </TouchableOpacity>
+          </View>
           <Text style={styles.contador}>
             {filtrados.length} {filtrados.length === 1 ? 'tutor' : 'tutores'}
           </Text>
@@ -135,48 +213,80 @@ export default function ListadoTutoresScreen() {
             contentContainerStyle={[styles.listContent, { paddingBottom: insets.bottom + 16 }]}
             refreshing={refreshing}
             onRefresh={() => cargar('refresh')}
-            renderItem={({ item, index }) => (
-              <TouchableOpacity
-                style={styles.card}
-                activeOpacity={0.7}
-                onPress={() => router.push({
-                  pathname: '/(admin)/tutor/[id]' as any,
-                  params: { id: item.id },
-                })}
-              >
-                <View style={[styles.avatar, { backgroundColor: colorPorIndice(index) }]}>
-                  <Text style={styles.avatarText}>
-                    {item.first_name.charAt(0).toUpperCase()}
-                    {item.last_name.charAt(0).toUpperCase()}
-                  </Text>
-                </View>
-                <View style={styles.cardInfo}>
-                  <Text style={styles.name}>
-                    {item.first_name} {item.last_name}
-                  </Text>
-                  <View style={styles.datosRow}>
-                    <MaterialIcons name="badge" size={14} color={Colors.secondary} />
-                    <Text style={styles.dato}>DNI {formatearDni(item.dni)}</Text>
-                  </View>
-                  <View style={styles.datosRow}>
-                    <MaterialIcons name="email" size={14} color={Colors.secondary} />
-                    <Text style={styles.dato} numberOfLines={1}>
-                      {item.email}
+            renderItem={({ item, index }) => {
+              const contenido = (
+                <>
+                  <View style={[styles.avatar, { backgroundColor: colorPorIndice(index) }]}>
+                    <Text style={styles.avatarText}>
+                      {item.first_name.charAt(0).toUpperCase()}
+                      {item.last_name.charAt(0).toUpperCase()}
                     </Text>
                   </View>
-                  <View style={styles.datosRow}>
-                    <MaterialIcons name="phone" size={14} color={Colors.secondary} />
-                    <Text style={styles.dato}>{item.telephone}</Text>
+                  <View style={styles.cardInfo}>
+                    <Text style={styles.name}>
+                      {item.first_name} {item.last_name}
+                    </Text>
+                    <View style={styles.datosRow}>
+                      <MaterialIcons name="badge" size={14} color={Colors.secondary} />
+                      <Text style={styles.dato}>DNI {formatearDni(item.dni)}</Text>
+                    </View>
+                    <View style={styles.datosRow}>
+                      <MaterialIcons name="email" size={14} color={Colors.secondary} />
+                      <Text style={styles.dato} numberOfLines={1}>
+                        {item.email}
+                      </Text>
+                    </View>
+                    <View style={styles.datosRow}>
+                      <MaterialIcons name="phone" size={14} color={Colors.secondary} />
+                      <Text style={styles.dato}>{item.telephone}</Text>
+                    </View>
                   </View>
-                </View>
-                <MaterialIcons name="chevron-right" size={20} color={Colors.outline} />
-              </TouchableOpacity>
-            )}
+                </>
+              );
+
+              if (verInhabilitados) {
+                return (
+                  <View style={styles.card}>
+                    {contenido}
+                    <TouchableOpacity
+                      style={styles.habilitarButton}
+                      activeOpacity={0.8}
+                      disabled={habilitandoId === item.id}
+                      onPress={() => confirmarHabilitacion(item)}
+                    >
+                      {habilitandoId === item.id ? (
+                        <ActivityIndicator size="small" color={Colors.primary} />
+                      ) : (
+                        <Text style={styles.habilitarButtonText}>Habilitar</Text>
+                      )}
+                    </TouchableOpacity>
+                  </View>
+                );
+              }
+
+              return (
+                <TouchableOpacity
+                  style={styles.card}
+                  activeOpacity={0.7}
+                  onPress={() => router.push({
+                    pathname: '/(admin)/tutor/[id]' as any,
+                    params: { id: item.id },
+                  })}
+                >
+                  {contenido}
+                  <MaterialIcons name="chevron-right" size={20} color={Colors.outline} />
+                </TouchableOpacity>
+              );
+            }}
             ListEmptyComponent={
               <View style={styles.emptyContainer}>
                 <MaterialIcons name="supervisor-account" size={48} color={Colors.surfaceVariant} />
                 <Text style={styles.emptyText}>
-                  {busqueda ? 'No se encontraron tutores' : 'No hay tutores registrados'}
+                  {verInhabilitados
+                    ? 'No hay tutores inhabilitados'
+                    : busqueda
+                      ? 'No se encontraron tutores'
+                      : 'No hay tutores registrados'}
                 </Text>
               </View>
             }
@@ -205,6 +315,14 @@ const styles = StyleSheet.create({
     borderRadius: 8, paddingHorizontal: 12, height: 40,
   },
   searchInput: { flex: 1, marginLeft: 8, fontSize: 14, color: Colors.neutral },
+  tabs: {
+    flexDirection: 'row', backgroundColor: Colors.surfaceVariant,
+    borderRadius: 8, padding: 3, marginTop: 12, gap: 4,
+  },
+  tab: { flex: 1, paddingVertical: 8, borderRadius: 6, alignItems: 'center' },
+  tabActivo: { backgroundColor: Colors.white },
+  tabText: { fontSize: 13, fontWeight: '600', color: Colors.secondary },
+  tabTextActivo: { color: Colors.primary },
   contador: { marginTop: 8, fontSize: 12, color: Colors.secondary },
   listContent: { padding: 16, gap: 12 },
   centerContainer: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 32, gap: 12 },
@@ -229,4 +347,10 @@ const styles = StyleSheet.create({
   dato: { flex: 1, fontSize: 12, color: Colors.secondary },
   emptyContainer: { paddingTop: 60, alignItems: 'center' },
   emptyText: { marginTop: 12, fontSize: 14, color: Colors.secondary },
+  habilitarButton: {
+    backgroundColor: `${Colors.primary}15`, paddingHorizontal: 12,
+    paddingVertical: 8, borderRadius: 8, minWidth: 80, alignItems: 'center',
+    justifyContent: 'center',
+  },
+  habilitarButtonText: { fontSize: 12, fontWeight: '700', color: Colors.primary },
 });

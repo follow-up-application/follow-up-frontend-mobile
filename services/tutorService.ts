@@ -54,6 +54,14 @@ export function inhabilitarTutor(id: string): Promise<void> {
     return apiRequestVoid(`/tutores/${id}/inhabilitar`, { method: 'PATCH' });
 }
 
+export function getTutoresInhabilitados(): Promise<Tutor[]> {
+    return apiRequest<Tutor[]>('/tutores/inhabilitados');
+}
+
+export function habilitarTutor(id: string): Promise<void> {
+    return apiRequestVoid(`/tutores/${id}/habilitar`, { method: 'PATCH' });
+}
+
 /** DELETE /tutores/{id} — responde 204. */
 export function deleteTutor(id: string): Promise<void> {
     return apiRequestVoid(`/tutores/${id}`, { method: 'DELETE' });

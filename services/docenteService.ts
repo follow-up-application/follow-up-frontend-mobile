@@ -27,6 +27,14 @@ export function inhabilitarDocente(id: string): Promise<void> {
     return apiRequestVoid(`/docentes/${encodeURIComponent(id)}/inhabilitar`, { method: 'PATCH' });
 }
 
+export function getDocentesInhabilitados(): Promise<Docente[]> {
+    return apiRequest<Docente[]>('/docentes/inhabilitados');
+}
+
+export function habilitarDocente(id: string): Promise<void> {
+    return apiRequestVoid(`/docentes/${encodeURIComponent(id)}/habilitar`, { method: 'PATCH' });
+}
+
 /** GET /docentes/{id}/materias — administrador y docente. */
 export function getMateriasByDocente(id: string): Promise<Materia[]> {
     return apiRequest<Materia[]>(`/docentes/${id}/materias`);
