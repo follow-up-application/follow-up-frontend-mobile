@@ -1,8 +1,14 @@
 import { Colors } from '@/constants/Colors';
-import { getDocentes, inhabilitarDocente } from '@/services/docenteService';
+import {
+  getDocentes,
+  getDocentesInhabilitados,
+  habilitarDocente,
+  inhabilitarDocente,
+} from '@/services/docenteService';
 import { ApiRequestError, mensajeDeError } from '@/services/httpClient';
 import { docenteUsername } from '@/types/docente';
 import type { Docente } from '@/types/docente';
+import { getSession } from '@/utils/session';
 import { MaterialIcons } from '@expo/vector-icons';
 import { useFocusEffect, useRouter } from 'expo-router';
 import React, { useCallback, useMemo, useState } from 'react';
@@ -19,6 +25,8 @@ import {
 import Swipeable from 'react-native-gesture-handler/ReanimatedSwipeable';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
+type EstadoDocentes = 'activos' | 'inhabilitados';
+
 const PALETA = ['#6750A4', '#B3261E', '#386A20', '#625B71', '#E65100'];
 
 function colorPorIndice(index: number): string {
@@ -33,24 +41,54 @@ export default function ListadoDocentesScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
 
+  const [estado, setEstado] = useState<EstadoDocentes>('activos');
   const [busqueda, setBusqueda] = useState('');
-  const [docentes, setDocentes] = useState<Docente[]>([]);
+  const [activos, setActivos] = useState<Docente[]>([]);
+  const [inhabilitados, setInhabilitados] = useState<Docente[]>([]);
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState('');
   const [inhabilitandoId, setInhabilitandoId] = useState<string | null>(null);
+  const [habilitandoId, setHabilitandoId] = useState<string | null>(null);
 
-  const cargar = useCallback(async () => {
-    setLoading(true);
+  const cargar = useCallback(async (modo: 'initial' | 'refresh' = 'initial') => {
+    if (modo === 'refresh') setRefreshing(true);
+    else setLoading(true);
     setError('');
 
     try {
-      setDocentes(await getDocentes());
-    } catch {
-      setError('No se pudo cargar el listado de docentes.');
+      const session = await getSession();
+
+      if (!session || session.rol !== 'administrador') {
+        router.replace('/login');
+        return;
+      }
+
+      const [activosData, inhabilitadosData] = await Promise.all([
+        getDocentes(),
+        getDocentesInhabilitados(),
+      ]);
+
+      setActivos(activosData);
+      setInhabilitados(inhabilitadosData);
+    } catch (err) {
+      if (err instanceof ApiRequestError) {
+        if (err.status === 401) {
+          router.replace('/login');
+          return;
+        }
+        if (err.status === 403) {
+          setError('No tenés permisos para ver el listado de docentes.');
+          return;
+        }
+      }
+
+      setError(mensajeDeError(err, 'No se pudo cargar el listado de docentes.'));
     } finally {
       setLoading(false);
+      setRefreshing(false);
     }
-  }, []);
+  }, [router]);
 
   useFocusEffect(
     useCallback(() => {
@@ -58,6 +96,8 @@ export default function ListadoDocentesScreen() {
     }, [cargar])
   );
 
+  const verInhabilitados = estado === 'inhabilitados';
+  const docentes = verInhabilitados ? inhabilitados : activos;
   const filtrados = useMemo(() => {
     const texto = busqueda.trim().toLowerCase();
 
@@ -82,7 +122,10 @@ export default function ListadoDocentesScreen() {
 
     try {
       await inhabilitarDocente(docente.id);
-      setDocentes((prev) => prev.filter((item) => item.id !== docente.id));
+      setActivos((prev) => prev.filter((item) => item.id !== docente.id));
+      setInhabilitados((prev) =>
+        prev.some((item) => item.id === docente.id) ? prev : [...prev, docente]
+      );
       Alert.alert(
         'Docente inhabilitado',
         `${nombreCompleto(docente)} ya no podrá iniciar sesión.`,
@@ -113,6 +156,50 @@ export default function ListadoDocentesScreen() {
       [
         { text: 'Cancelar', style: 'cancel' },
         { text: 'Inhabilitar', style: 'destructive', onPress: () => inhabilitar(docente) },
+      ]
+    );
+  };
+
+  const habilitar = async (docente: Docente) => {
+    setHabilitandoId(docente.id);
+
+    try {
+      await habilitarDocente(docente.id);
+      setInhabilitados((prev) => prev.filter((item) => item.id !== docente.id));
+      setActivos((prev) =>
+        prev.some((item) => item.id === docente.id) ? prev : [...prev, docente]
+      );
+      setEstado('activos');
+      Alert.alert(
+        'Docente habilitado',
+        `${nombreCompleto(docente)} puede volver a iniciar sesión.`,
+        [{ text: 'OK' }]
+      );
+    } catch (err) {
+      if (err instanceof ApiRequestError) {
+        if (err.status === 401) {
+          router.replace('/login');
+          return;
+        }
+        if (err.status === 403) {
+          Alert.alert('Error', 'No tenés permisos para habilitar docentes.');
+          return;
+        }
+      }
+
+      Alert.alert('Error', mensajeDeError(err, 'No se pudo habilitar el docente.'));
+    } finally {
+      setHabilitandoId(null);
+    }
+  };
+
+  const confirmarHabilitacion = (docente: Docente) => {
+    Alert.alert(
+      'Habilitar docente',
+      `¿Querés volver a habilitar a ${nombreCompleto(docente)}? Podrá iniciar sesión nuevamente.`,
+      [
+        { text: 'Cancelar', style: 'cancel' },
+        { text: 'Habilitar', onPress: () => habilitar(docente) },
       ]
     );
   };
@@ -159,6 +246,27 @@ export default function ListadoDocentesScreen() {
               </TouchableOpacity>
             )}
           </View>
+          <View style={styles.tabs}>
+            <TouchableOpacity
+              style={[styles.tab, !verInhabilitados && styles.tabActivo]}
+              onPress={() => setEstado('activos')}
+            >
+              <Text style={[styles.tabText, !verInhabilitados && styles.tabTextActivo]}>
+                Activos
+              </Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={[styles.tab, verInhabilitados && styles.tabActivo]}
+              onPress={() => setEstado('inhabilitados')}
+            >
+              <Text style={[styles.tabText, verInhabilitados && styles.tabTextActivo]}>
+                Inhabilitados
+              </Text>
+            </TouchableOpacity>
+          </View>
+          <Text style={styles.contador}>
+            {filtrados.length} {filtrados.length === 1 ? 'docente' : 'docentes'}
+          </Text>
         </View>
 
         {loading ? (
@@ -169,7 +277,7 @@ export default function ListadoDocentesScreen() {
           <View style={styles.centerContainer}>
             <MaterialIcons name="error-outline" size={40} color={Colors.error} />
             <Text style={styles.errorText}>{error}</Text>
-            <TouchableOpacity style={styles.retryButton} onPress={cargar}>
+            <TouchableOpacity style={styles.retryButton} onPress={() => cargar()}>
               <Text style={styles.retryButtonText}>Reintentar</Text>
             </TouchableOpacity>
           </View>
@@ -178,18 +286,11 @@ export default function ListadoDocentesScreen() {
             data={filtrados}
             keyExtractor={(item) => item.id}
             contentContainerStyle={[styles.listContent, { paddingBottom: insets.bottom + 80 }]}
-            refreshing={loading}
-            onRefresh={cargar}
-            renderItem={({ item, index }) => (
-              <Swipeable renderRightActions={() => renderRightActions(item)}>
-                <TouchableOpacity
-                  style={styles.card}
-                  activeOpacity={1}
-                  onPress={() => router.push({
-                    pathname: '/(admin)/docente/[id]' as any,
-                    params: { id: item.id },
-                  })}
-                >
+            refreshing={refreshing}
+            onRefresh={() => cargar('refresh')}
+            renderItem={({ item, index }) => {
+              const contenido = (
+                <>
                   <View style={[styles.avatar, { backgroundColor: colorPorIndice(index) }]}>
                     <Text style={styles.avatarText}>
                       {item.first_name.charAt(0)}{item.last_name.charAt(0)}
@@ -208,17 +309,56 @@ export default function ListadoDocentesScreen() {
                       </Text>
                     </View>
                   </View>
-                  <View hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
-                    <MaterialIcons name="chevron-right" size={24} color={Colors.outline} />
+                </>
+              );
+
+              if (verInhabilitados) {
+                return (
+                  <View style={styles.card}>
+                    {contenido}
+                    <TouchableOpacity
+                      style={styles.habilitarButton}
+                      activeOpacity={0.8}
+                      disabled={habilitandoId === item.id}
+                      onPress={() => confirmarHabilitacion(item)}
+                    >
+                      {habilitandoId === item.id ? (
+                        <ActivityIndicator size="small" color={Colors.primary} />
+                      ) : (
+                        <Text style={styles.habilitarButtonText}>Habilitar</Text>
+                      )}
+                    </TouchableOpacity>
                   </View>
-                </TouchableOpacity>
-              </Swipeable>
-            )}
+                );
+              }
+
+              return (
+                <Swipeable renderRightActions={() => renderRightActions(item)}>
+                  <TouchableOpacity
+                    style={styles.card}
+                    activeOpacity={1}
+                    onPress={() => router.push({
+                      pathname: '/(admin)/docente/[id]' as any,
+                      params: { id: item.id },
+                    })}
+                  >
+                    {contenido}
+                    <View hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
+                      <MaterialIcons name="chevron-right" size={24} color={Colors.outline} />
+                    </View>
+                  </TouchableOpacity>
+                </Swipeable>
+              );
+            }}
             ListEmptyComponent={
               <View style={styles.emptyContainer}>
                 <MaterialIcons name="person-off" size={48} color={Colors.surfaceVariant} />
                 <Text style={styles.emptyText}>
-                  {busqueda ? 'No se encontraron docentes' : 'Todavía no hay docentes cargados'}
+                  {verInhabilitados
+                    ? 'No hay docentes inhabilitados'
+                    : busqueda
+                      ? 'No se encontraron docentes'
+                      : 'Todavía no hay docentes cargados'}
                 </Text>
               </View>
             }
@@ -255,6 +395,15 @@ const styles = StyleSheet.create({
     borderRadius: 8, paddingHorizontal: 12, height: 40,
   },
   searchInput: { flex: 1, marginLeft: 8, fontSize: 14, color: Colors.neutral },
+  tabs: {
+    flexDirection: 'row', backgroundColor: Colors.surfaceVariant,
+    borderRadius: 8, padding: 3, marginTop: 12, gap: 4,
+  },
+  tab: { flex: 1, paddingVertical: 8, borderRadius: 6, alignItems: 'center' },
+  tabActivo: { backgroundColor: Colors.white },
+  tabText: { fontSize: 13, fontWeight: '600', color: Colors.secondary },
+  tabTextActivo: { color: Colors.primary },
+  contador: { marginTop: 8, fontSize: 12, color: Colors.secondary },
   listContent: { padding: 16, gap: 12 },
   centerContainer: {
     flex: 1, alignItems: 'center', justifyContent: 'center',
@@ -296,4 +445,10 @@ const styles = StyleSheet.create({
     width: 80, borderRadius: 12, marginLeft: 12,
   },
   inhabilitarActionText: { color: Colors.white, fontSize: 11, fontWeight: '600', marginTop: 4 },
+  habilitarButton: {
+    backgroundColor: `${Colors.primary}15`, paddingHorizontal: 12,
+    paddingVertical: 8, borderRadius: 8, minWidth: 80, alignItems: 'center',
+    justifyContent: 'center',
+  },
+  habilitarButtonText: { fontSize: 12, fontWeight: '700', color: Colors.primary },
 });
