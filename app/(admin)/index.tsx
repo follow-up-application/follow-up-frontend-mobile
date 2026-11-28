@@ -84,6 +84,7 @@ export default function AdminDashboard() {
         { id: '9', icon: 'library-books', label: 'Listado de Materias', onPress: () => router.push('/(admin)/listado-materias' as any) },
         { id: '10', icon: 'manage-accounts', label: 'Listado de Usuarios', onPress: () => router.push('/(admin)/listado-usuarios' as any) },
         { id: '3', icon: 'domain', label: 'Cargar Curso / División', onPress: () => router.push('/(admin)/cargar-curso' as any) },
+        { id: '13', icon: 'domain', label: 'Listado de CDT', onPress: () => router.push('/(admin)/listado-cdt' as any) },
         { id: '7', icon: 'fact-check', label: 'Verificar API', onPress: () => router.push('/(admin)/verificar-api' as any) },
     ];
 
@@ -99,6 +100,7 @@ export default function AdminDashboard() {
         { icon: 'library-books', label: 'Listado de Materias', onPress: () => router.push('/(admin)/listado-materias' as any) },
         { icon: 'manage-accounts', label: 'Listado de Usuarios', onPress: () => router.push('/(admin)/listado-usuarios' as any) },
         { icon: 'domain', label: 'Cargar Curso / División', onPress: () => router.push('/(admin)/cargar-curso' as any) },
+        { icon: 'domain', label: 'Listado de CDT', onPress: () => router.push('/(admin)/listado-cdt' as any) },
         { icon: 'fact-check', label: 'Verificar API', onPress: () => router.push('/(admin)/verificar-api' as any) },
         { icon: 'settings', label: 'Configuración del Sistema' },
     ];
