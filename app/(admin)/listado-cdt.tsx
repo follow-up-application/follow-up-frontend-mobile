@@ -1,5 +1,5 @@
 import { Colors } from '@/constants/Colors';
-import { getCursosDivisionTurno } from '@/services/cursoDivisionTurnoService';
+import { getCursosDivisionTurno, inhabilitarCursoDivisionTurno } from '@/services/cursoDivisionTurnoService';
 import { ApiRequestError, mensajeDeError } from '@/services/httpClient';
 import type { CursoDivisionTurno } from '@/types/cursoDivisionTurno';
 import { getSession } from '@/utils/session';
@@ -8,6 +8,7 @@ import { useFocusEffect, useRouter } from 'expo-router';
 import React, { useCallback, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
+  Alert,
   FlatList,
   StyleSheet,
   Text,
@@ -15,6 +16,7 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
+import Swipeable from 'react-native-gesture-handler/ReanimatedSwipeable';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 const PALETA = ['#6750A4', '#B3261E', '#386A20', '#625B71', '#E65100'];
@@ -40,6 +42,7 @@ export default function ListadoCdtScreen() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState('');
+  const [inhabilitandoId, setInhabilitandoId] = useState<number | null>(null);
 
   const cargar = useCallback(async (modo: 'initial' | 'refresh' = 'initial') => {
     if (modo === 'refresh') setRefreshing(true);
@@ -91,6 +94,61 @@ export default function ListadoCdtScreen() {
 
     return cdts.filter((item) => textoBusqueda(item).includes(texto));
   }, [busqueda, cdts]);
+
+  const inhabilitar = async (cdt: CursoDivisionTurno) => {
+    setInhabilitandoId(cdt.id);
+
+    try {
+      await inhabilitarCursoDivisionTurno(cdt.id);
+      setCdts((prev) => prev.filter((item) => item.id !== cdt.id));
+      Alert.alert(
+        'CDT inhabilitado',
+        `${etiquetaCurso(cdt)} ya no estará disponible.`,
+        [{ text: 'OK' }]
+      );
+    } catch (err) {
+      if (err instanceof ApiRequestError) {
+        if (err.status === 401) {
+          router.replace('/login');
+          return;
+        }
+        if (err.status === 403) {
+          Alert.alert('Error', 'No tenés permisos para inhabilitar CDT.');
+          return;
+        }
+      }
+
+      Alert.alert('Error', mensajeDeError(err, 'No se pudo inhabilitar el CDT.'));
+    } finally {
+      setInhabilitandoId(null);
+    }
+  };
+
+  const confirmarInhabilitacion = (cdt: CursoDivisionTurno) => {
+    Alert.alert(
+      'Inhabilitar CDT',
+      `¿Estás seguro de que deseas inhabilitar ${etiquetaCurso(cdt)}?`,
+      [
+        { text: 'Cancelar', style: 'cancel' },
+        { text: 'Inhabilitar', style: 'destructive', onPress: () => inhabilitar(cdt) },
+      ]
+    );
+  };
+
+  const renderRightActions = (cdt: CursoDivisionTurno) => (
+    <TouchableOpacity
+      style={styles.inhabilitarAction}
+      disabled={inhabilitandoId === cdt.id}
+      onPress={() => confirmarInhabilitacion(cdt)}
+    >
+      {inhabilitandoId === cdt.id ? (
+        <ActivityIndicator size="small" color={Colors.white} />
+      ) : (
+        <MaterialIcons name="block" size={28} color={Colors.white} />
+      )}
+      <Text style={styles.inhabilitarActionText}>Inhabilitar</Text>
+    </TouchableOpacity>
+  );
 
   return (
     <View style={styles.root}>
@@ -147,28 +205,30 @@ export default function ListadoCdtScreen() {
             refreshing={refreshing}
             onRefresh={() => cargar('refresh')}
             renderItem={({ item, index }) => (
-              <TouchableOpacity
-                style={styles.card}
-                activeOpacity={0.7}
-                onPress={() => router.push({
-                  pathname: '/(admin)/cdt/[id]' as any,
-                  params: { id: item.id.toString() },
-                })}
-              >
-                <View style={[styles.avatar, { backgroundColor: colorPorIndice(index) }]}>
-                  <MaterialIcons name="domain" size={22} color={Colors.white} />
-                </View>
-                <View style={styles.cardInfo}>
-                  <Text style={styles.name}>{etiquetaCurso(item)}</Text>
-                  <Text style={styles.details}>Turno {item.turno}</Text>
-                  <View style={styles.chip}>
-                    <Text style={styles.chipText}>
-                      Capacidad: {item.capacidad_maxima} alumnos
-                    </Text>
+              <Swipeable renderRightActions={() => renderRightActions(item)}>
+                <TouchableOpacity
+                  style={styles.card}
+                  activeOpacity={0.7}
+                  onPress={() => router.push({
+                    pathname: '/(admin)/cdt/[id]' as any,
+                    params: { id: item.id.toString() },
+                  })}
+                >
+                  <View style={[styles.avatar, { backgroundColor: colorPorIndice(index) }]}>
+                    <MaterialIcons name="domain" size={22} color={Colors.white} />
                   </View>
-                </View>
-                <MaterialIcons name="chevron-right" size={24} color={Colors.outline} />
-              </TouchableOpacity>
+                  <View style={styles.cardInfo}>
+                    <Text style={styles.name}>{etiquetaCurso(item)}</Text>
+                    <Text style={styles.details}>Turno {item.turno}</Text>
+                    <View style={styles.chip}>
+                      <Text style={styles.chipText}>
+                        Capacidad: {item.capacidad_maxima} alumnos
+                      </Text>
+                    </View>
+                  </View>
+                  <MaterialIcons name="chevron-right" size={24} color={Colors.outline} />
+                </TouchableOpacity>
+              </Swipeable>
             )}
             ListEmptyComponent={
               <View style={styles.emptyContainer}>
@@ -247,4 +307,9 @@ const styles = StyleSheet.create({
     shadowColor: '#000', shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.3,
     shadowRadius: 4, elevation: 6,
   },
+  inhabilitarAction: {
+    backgroundColor: Colors.error, justifyContent: 'center', alignItems: 'center',
+    width: 80, borderRadius: 12, marginLeft: 12,
+  },
+  inhabilitarActionText: { color: Colors.white, fontSize: 11, fontWeight: '600', marginTop: 4 },
 });
