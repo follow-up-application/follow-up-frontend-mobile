@@ -161,7 +161,14 @@ export default function ListadoInscripcionesScreen() {
             refreshing={loading}
             onRefresh={cargar}
             renderItem={({ item }) => (
-              <View style={styles.card}>
+              <TouchableOpacity
+                style={styles.card}
+                activeOpacity={0.8}
+                onPress={() => router.push({
+                  pathname: '/inscripcion/[id]' as any,
+                  params: { id: item.id.toString() },
+                })}
+              >
                 <View style={[styles.avatar, { backgroundColor: `${colorEstado(item.estado)}20` }]}>
                   <MaterialIcons name="how-to-reg" size={22} color={colorEstado(item.estado)} />
                 </View>
@@ -179,7 +186,7 @@ export default function ListadoInscripcionesScreen() {
                     {item.estado_label}
                   </Text>
                 </View>
-              </View>
+              </TouchableOpacity>
             )}
             ListEmptyComponent={
               <View style={styles.emptyContainer}>
