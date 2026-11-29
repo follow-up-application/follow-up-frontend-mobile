@@ -19,6 +19,7 @@ export default function RootLayout() {
             <Stack.Screen name="register" options={{ headerShown: false }} />
             <Stack.Screen name="crear-inscripcion" options={{ headerShown: false }} />
             <Stack.Screen name="listado-inscripciones" options={{ headerShown: false }} />
+            <Stack.Screen name="inscripcion" options={{ headerShown: false }} />
             <Stack.Screen name="(tutor)" options={{ headerShown: false }} />
             <Stack.Screen name="(admin)" options={{ headerShown: false }} />
             <Stack.Screen name="(docente)" options={{ headerShown: false }} />
