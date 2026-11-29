@@ -159,7 +159,7 @@ export default function InscripcionDetalleScreen() {
   }, [estadoSeleccionado, guardandoEstado, inscripcion, router]);
 
   const color = inscripcion ? colorEstado(inscripcion.estado) : Colors.primary;
-  const tituloMateria = nombreMateria || (inscripcion ? `Materia ${inscripcion.materia_id}` : '');
+  const tituloMateria = nombreMateria || inscripcion?.materia_nombre || (inscripcion ? `Materia ${inscripcion.materia_id}` : '');
   const subtituloAlumno = nombreAlumno || (inscripcion ? `Alumno ${inscripcion.alumno_id.slice(0, 8)}` : '');
 
   return (
@@ -233,6 +233,7 @@ export default function InscripcionDetalleScreen() {
                 <SelectInput
                   label="Nuevo estado"
                   iconName="fact-check"
+                  searchPlaceholder="Buscar estado..."
                   options={ESTADO_OPTIONS}
                   value={estadoSeleccionado}
                   onChange={(value) => setEstadoSeleccionado(value as EstadoInscripcion)}

@@ -148,8 +148,7 @@ export default function InscripcionesMateriaScreen() {
       setError('');
 
       try {
-        const estado = filtro === 'todos' ? undefined : filtro;
-        const lista = await getInscripcionesByMateria(materiaId, estado);
+        const lista = await getInscripcionesByMateria(materiaId);
 
         if (!vigente) return;
 
@@ -165,7 +164,7 @@ export default function InscripcionesMateriaScreen() {
     return () => {
       vigente = false;
     };
-  }, [filtro, materiaId, manejarError, recargaLista, rol]);
+  }, [materiaId, manejarError, recargaLista, rol]);
 
   const nombreAlumno = useMemo(() => {
     const mapa = new Map(alumnos.map((alumno) => [alumno.id, alumno.nombre]));
@@ -175,6 +174,12 @@ export default function InscripcionesMateriaScreen() {
   const nombreMateria = useMemo(() => {
     return materiaOptions.find((opcion) => opcion.value === materiaId)?.label ?? '';
   }, [materiaId, materiaOptions]);
+
+  const inscripcionesFiltradas = useMemo(() => {
+    if (filtro === 'todos') return inscripciones;
+
+    return inscripciones.filter((item) => item.estado === filtro);
+  }, [filtro, inscripciones]);
 
   const recargarTodo = useCallback(() => {
     setRecargaCatalogo((n) => n + 1);
@@ -203,6 +208,7 @@ export default function InscripcionesMateriaScreen() {
                 label="Materia"
                 iconName="menu-book"
                 placeholder="Seleccionar materia..."
+                searchPlaceholder="Buscar por nombre..."
                 options={materiaOptions}
                 value={materiaId}
                 onChange={(value) => setMateriaId(Number(value))}
@@ -226,7 +232,7 @@ export default function InscripcionesMateriaScreen() {
 
             {!loading && !error && nombreMateria !== '' && (
               <Text style={styles.resumen} numberOfLines={1}>
-                {nombreMateria} · {inscripciones.length} {inscripciones.length === 1 ? 'inscripción' : 'inscripciones'}
+                {nombreMateria} · {inscripcionesFiltradas.length} {inscripcionesFiltradas.length === 1 ? 'inscripción' : 'inscripciones'}
               </Text>
             )}
 
@@ -249,7 +255,7 @@ export default function InscripcionesMateriaScreen() {
               </View>
             ) : (
               <FlatList
-                data={inscripciones}
+                data={inscripcionesFiltradas}
                 keyExtractor={(item) => item.id.toString()}
                 contentContainerStyle={[styles.listContent, { paddingBottom: insets.bottom + (rol === 'administrador' ? 88 : 24) }]}
                 refreshing={loading}
