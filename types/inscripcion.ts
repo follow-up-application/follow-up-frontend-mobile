@@ -10,6 +10,7 @@ export type Inscripcion = {
     id: number;
     alumno_id: string;
     materia_id: number;
+    materia_nombre?: string | null;
     /** Formato dd/mm/yyyy. */
     fecha_inscripcion: string;
     estado: EstadoInscripcion;

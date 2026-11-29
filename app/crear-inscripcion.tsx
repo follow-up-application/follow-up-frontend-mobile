@@ -1,17 +1,13 @@
-import { Input } from '@/components/atoms/Input';
 import { OutlinedButton } from '@/components/atoms/OutlinedButton';
 import { PrimaryButton } from '@/components/atoms/PrimaryButton';
 import SelectInput, { SelectOption } from '@/components/atoms/SelectInput';
-import { FormField } from '@/components/molecules/FormField';
 import ValidationCard from '@/components/molecules/ValidationCard';
 import { Colors } from '@/constants/Colors';
-import { getAlumno, getAlumnos } from '@/services/alumnoService';
-import { ApiRequestError, mensajeDeError } from '@/services/httpClient';
+import { buscarAlumnos } from '@/services/alumnoService';
+import { mensajeDeError } from '@/services/httpClient';
 import { crearInscripcion, getInscripcionesByAlumno } from '@/services/inscripcionService';
-import { getMaterias } from '@/services/materiaService';
+import { buscarMaterias } from '@/services/materiaService';
 import { getMe } from '@/services/userService';
-import type { Alumno } from '@/types/alumno';
-import type { Materia } from '@/types/materia';
 import { getSession, nombreCompleto, Session, UserRole } from '@/utils/session';
 import { MaterialIcons } from '@expo/vector-icons';
 import { useFocusEffect, useRouter } from 'expo-router';
@@ -35,19 +31,13 @@ export default function CrearInscripcionScreen() {
   const [rol, setRol] = useState<UserRole | null>(null);
   const [session, setSession] = useState<Session | null>(null);
   const [alumnoId, setAlumnoId] = useState<string | null>(null);
-  const [alumnoNombre, setAlumnoNombre] = useState('');
-  const [alumnoOptions, setAlumnoOptions] = useState<SelectOption[]>([]);
   const [materiaId, setMateriaId] = useState<number | null>(null);
-  const [materiaIdText, setMateriaIdText] = useState('');
-  const [materiaOptions, setMateriaOptions] = useState<SelectOption[]>([]);
-  const [materiaManual, setMateriaManual] = useState(false);
   const [inscripcionesAlumno, setInscripcionesAlumno] = useState<{
     alumnoId: string;
     materias: number[];
   }>({ alumnoId: '', materias: [] });
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
-  const [catalogoMensaje, setCatalogoMensaje] = useState('');
   const [errorGeneral, setErrorGeneral] = useState('');
 
   useFocusEffect(
@@ -66,6 +56,7 @@ export default function CrearInscripcionScreen() {
 
         setSession(s);
         setRol(s.rol);
+        setLoading(false);
       })();
 
       return () => {
@@ -73,96 +64,6 @@ export default function CrearInscripcionScreen() {
       };
     }, [router])
   );
-
-  useEffect(() => {
-    if (!rol || !session) return;
-
-    let vigente = true;
-
-    (async () => {
-      setLoading(true);
-      setCatalogoMensaje('');
-
-      try {
-        if (rol === 'administrador') {
-          const [alumnos, materias] = await Promise.all([getAlumnos(), getMaterias()]);
-
-          if (!vigente) return;
-
-          setMateriaManual(false);
-          setAlumnoOptions(
-            alumnos.map((alumno) => ({
-              label: `${alumno.first_name} ${alumno.last_name} (DNI ${alumno.dni})`,
-              value: alumno.id,
-            }))
-          );
-          setMateriaOptions(
-            materias.map((materia) => ({
-              label: materia.nombre,
-              value: materia.id,
-            }))
-          );
-          return;
-        }
-
-        const me = await getMe();
-        let idAlumno = me.id;
-        let nombreAlumno = `${me.firstName} ${me.lastName}`.trim();
-
-        try {
-          const alumno: Alumno = await getAlumno(me.id);
-
-          if (!vigente) return;
-
-          idAlumno = alumno.id;
-          nombreAlumno = `${alumno.first_name} ${alumno.last_name}`.trim();
-        } catch {
-          nombreAlumno = nombreAlumno || nombreCompleto(session);
-        }
-
-        if (!vigente) return;
-
-        setAlumnoId(idAlumno);
-        setAlumnoNombre(nombreAlumno);
-        setAlumnoOptions([{ label: nombreAlumno, value: idAlumno }]);
-
-        try {
-          const materias: Materia[] = await getMaterias();
-
-          if (!vigente) return;
-
-          setMateriaManual(false);
-          setMateriaOptions(
-            materias.map((materia) => ({
-              label: materia.nombre,
-              value: materia.id,
-            }))
-          );
-        } catch (error) {
-          if (!vigente) return;
-
-          if (error instanceof ApiRequestError && (error.status === 401 || error.status === 403)) {
-            setMateriaManual(true);
-            setCatalogoMensaje('Tu rol no puede listar materias. Ingresá el ID de la materia.');
-          } else {
-            throw error;
-          }
-        }
-      } catch (error) {
-        if (vigente) {
-          setCatalogoMensaje(mensajeDeError(error, 'No se pudieron cargar los datos.'));
-        }
-      } finally {
-        if (vigente) {
-          setLoading(false);
-        }
-      }
-    })();
-
-    return () => {
-      vigente = false;
-    };
-  }, [rol, session]);
 
   useEffect(() => {
     if (!alumnoId) return;
@@ -194,13 +95,9 @@ export default function CrearInscripcionScreen() {
   const materiasInscriptas =
     inscripcionesAlumno.alumnoId === alumnoId ? inscripcionesAlumno.materias : [];
 
-  const materiasDisponibles = materiaOptions.filter(
-    (materia) => !materiasInscriptas.includes(Number(materia.value))
-  );
-
   const errores: string[] = [];
 
-  if (!alumnoId) {
+  if (rol === 'administrador' && !alumnoId) {
     errores.push('Seleccioná un alumno');
   }
 
@@ -210,13 +107,28 @@ export default function CrearInscripcionScreen() {
     errores.push('El alumno ya está inscripto en esa materia');
   }
 
-  const handleMateriaTexto = (texto: string) => {
-    setMateriaIdText(texto);
-    setMateriaId(texto ? Number(texto) : null);
+  const handleBuscarAlumnos = async (query: string): Promise<SelectOption[]> => {
+    const alumnos = await buscarAlumnos(query);
+
+    return alumnos.map((alumno) => ({
+      label: `${alumno.first_name} ${alumno.last_name} (DNI ${alumno.dni})`,
+      value: alumno.id,
+    }));
+  };
+
+  const handleBuscarMaterias = async (query: string): Promise<SelectOption[]> => {
+    const materias = await buscarMaterias(query);
+
+    return materias
+      .filter((materia) => !materiasInscriptas.includes(materia.id))
+      .map((materia) => ({
+        label: materia.nombre,
+        value: materia.id,
+      }));
   };
 
   const handleGuardar = async () => {
-    if (errores.length > 0 || !alumnoId || materiaId === null) {
+    if (errores.length > 0 || materiaId === null) {
       return;
     }
 
@@ -224,7 +136,18 @@ export default function CrearInscripcionScreen() {
     setErrorGeneral('');
 
     try {
-      await crearInscripcion({ alumno_id: alumnoId, materia_id: materiaId });
+      let idAlumno = alumnoId;
+
+      if (rol === 'alumno') {
+        const me = await getMe();
+        idAlumno = me.id;
+      }
+
+      if (!idAlumno) {
+        throw new Error('No se pudo identificar al alumno.');
+      }
+
+      await crearInscripcion({ alumno_id: idAlumno, materia_id: materiaId });
 
       Alert.alert('Inscripción creada', 'El alumno quedó inscripto en la materia.', [
         { text: 'OK', onPress: () => router.back() },
@@ -289,8 +212,10 @@ export default function CrearInscripcionScreen() {
                 label="Alumno"
                 iconName="person"
                 placeholder="Seleccionar alumno..."
+                searchPlaceholder="Buscar por nombre o DNI..."
                 value={alumnoId}
-                options={alumnoOptions}
+                options={[]}
+                onSearch={handleBuscarAlumnos}
                 onChange={(value) => setAlumnoId(String(value))}
               />
             ) : (
@@ -299,7 +224,7 @@ export default function CrearInscripcionScreen() {
                 <View style={styles.readOnlyText}>
                   <Text style={styles.readOnlyLabel}>Alumno</Text>
                   <Text style={styles.readOnlyValue}>
-                    {alumnoNombre || nombreCompleto(session as Session)}
+                    {session ? nombreCompleto(session) : ''}
                   </Text>
                 </View>
                 <MaterialIcons name="lock" size={18} color={Colors.outline} />
@@ -313,42 +238,17 @@ export default function CrearInscripcionScreen() {
               <Text style={styles.sectionLabel}>MATERIA</Text>
             </View>
 
-            {materiaManual ? (
-              <FormField label="ID de materia">
-                <Input
-                  iconName="menu-book"
-                  placeholder="Ej: 12"
-                  value={materiaIdText}
-                  onChangeText={handleMateriaTexto}
-                  keyboardType="numeric"
-                />
-              </FormField>
-            ) : (
-              <>
-                <SelectInput
-                  label="Materia"
-                  iconName="menu-book"
-                  placeholder="Seleccionar materia..."
-                  value={materiaId}
-                  options={materiasDisponibles}
-                  onChange={(value) => {
-                    setMateriaId(Number(value));
-                    setMateriaIdText(String(value));
-                  }}
-                />
-                {alumnoId && materiasDisponibles.length === 0 && (
-                  <Text style={styles.aviso}>No hay materias disponibles para este alumno.</Text>
-                )}
-              </>
-            )}
+            <SelectInput
+              label="Materia"
+              iconName="menu-book"
+              placeholder="Seleccionar materia..."
+              searchPlaceholder="Buscar por nombre..."
+              value={materiaId}
+              options={[]}
+              onSearch={handleBuscarMaterias}
+              onChange={(value) => setMateriaId(Number(value))}
+            />
           </View>
-
-          {catalogoMensaje.length > 0 && (
-            <View style={styles.infoCard}>
-              <MaterialIcons name="info-outline" size={20} color={Colors.secondary} />
-              <Text style={styles.infoCardText}>{catalogoMensaje}</Text>
-            </View>
-          )}
 
           {errorGeneral.length > 0 && (
             <View style={styles.errorCard}>

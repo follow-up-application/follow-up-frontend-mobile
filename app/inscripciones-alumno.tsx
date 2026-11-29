@@ -160,8 +160,7 @@ export default function InscripcionesAlumnoScreen() {
       setError('');
 
       try {
-        const estado = filtro === 'todos' ? undefined : filtro;
-        const lista = await getInscripcionesByAlumno(alumnoId, estado);
+        const lista = await getInscripcionesByAlumno(alumnoId);
 
         if (!vigente) return;
 
@@ -177,7 +176,7 @@ export default function InscripcionesAlumnoScreen() {
     return () => {
       vigente = false;
     };
-  }, [alumnoId, filtro, manejarError, rol]);
+  }, [alumnoId, manejarError, rol]);
 
   const alumnoLabel = useMemo(() => {
     const opcion = alumnoOptions.find((item) => item.value === alumnoId);
@@ -193,6 +192,12 @@ export default function InscripcionesAlumnoScreen() {
 
     return (id: number) => mapa.get(id) ?? `Materia ${id}`;
   }, [materias]);
+
+  const inscripcionesFiltradas = useMemo(() => {
+    if (filtro === 'todos') return inscripciones;
+
+    return inscripciones.filter((item) => item.estado === filtro);
+  }, [filtro, inscripciones]);
 
   const recargar = useCallback(() => {
     setInscripciones([]);
@@ -227,6 +232,7 @@ export default function InscripcionesAlumnoScreen() {
                   label="Alumno"
                   iconName="person"
                   placeholder="Seleccionar alumno..."
+                  searchPlaceholder="Buscar por nombre o DNI..."
                   options={alumnoOptions}
                   value={alumnoId}
                   onChange={(value) => setAlumnoId(value.toString())}
@@ -251,7 +257,7 @@ export default function InscripcionesAlumnoScreen() {
 
             {!loading && !error && alumnoLabel !== '' && (
               <Text style={styles.resumen} numberOfLines={1}>
-                {alumnoLabel} · {inscripciones.length} {inscripciones.length === 1 ? 'inscripción' : 'inscripciones'}
+                {alumnoLabel} · {inscripcionesFiltradas.length} {inscripcionesFiltradas.length === 1 ? 'inscripción' : 'inscripciones'}
               </Text>
             )}
 
@@ -274,7 +280,7 @@ export default function InscripcionesAlumnoScreen() {
               </View>
             ) : (
               <FlatList
-                data={inscripciones}
+                data={inscripcionesFiltradas}
                 keyExtractor={(item) => item.id.toString()}
                 contentContainerStyle={[styles.listContent, { paddingBottom: insets.bottom + 88 }]}
                 refreshing={loading}
@@ -293,7 +299,7 @@ export default function InscripcionesAlumnoScreen() {
                     </View>
                     <View style={styles.cardInfo}>
                       <Text style={styles.name} numberOfLines={1}>
-                        {nombreMateria(item.materia_id)}
+                        {item.materia_nombre || nombreMateria(item.materia_id)}
                       </Text>
                       <Text style={styles.details} numberOfLines={1}>
                         {alumnoLabel}
