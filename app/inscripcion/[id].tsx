@@ -1,9 +1,15 @@
+import SelectInput, { SelectOption } from '@/components/atoms/SelectInput';
+import { PrimaryButton } from '@/components/atoms/PrimaryButton';
 import { Colors } from '@/constants/Colors';
 import { getAlumno } from '@/services/alumnoService';
 import { ApiRequestError, mensajeDeError } from '@/services/httpClient';
-import { getInscripcion } from '@/services/inscripcionService';
+import { cambiarEstadoInscripcion, getInscripcion } from '@/services/inscripcionService';
 import { getMateria } from '@/services/materiaService';
-import type { Inscripcion } from '@/types/inscripcion';
+import {
+  ESTADOS_INSCRIPCION,
+  EstadoInscripcion,
+  Inscripcion,
+} from '@/types/inscripcion';
 import { clearSession, getSession } from '@/utils/session';
 import { MaterialIcons } from '@expo/vector-icons';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
@@ -24,6 +30,11 @@ function colorEstado(estado: Inscripcion['estado']): string {
   return '#E65100';
 }
 
+const ESTADO_OPTIONS: SelectOption[] = ESTADOS_INSCRIPCION.map((estado) => ({
+  label: estado.charAt(0).toUpperCase() + estado.slice(1),
+  value: estado,
+}));
+
 export default function InscripcionDetalleScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
@@ -34,6 +45,11 @@ export default function InscripcionDetalleScreen() {
   const [inscripcion, setInscripcion] = useState<Inscripcion | null>(null);
   const [nombreAlumno, setNombreAlumno] = useState('');
   const [nombreMateria, setNombreMateria] = useState('');
+  const [esAdmin, setEsAdmin] = useState(false);
+  const [estadoSeleccionado, setEstadoSeleccionado] = useState<EstadoInscripcion | null>(null);
+  const [guardandoEstado, setGuardandoEstado] = useState(false);
+  const [mensajeEstado, setMensajeEstado] = useState('');
+  const [errorEstado, setErrorEstado] = useState('');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
@@ -55,9 +71,10 @@ export default function InscripcionDetalleScreen() {
         return;
       }
 
+      const admin = session.rol === 'administrador';
       const data = await getInscripcion(id);
 
-      if (session.rol === 'administrador') {
+      if (admin) {
         const [alumno, materia] = await Promise.all([
           getAlumno(data.alumno_id).catch(() => null),
           getMateria(data.materia_id).catch(() => null),
@@ -71,6 +88,10 @@ export default function InscripcionDetalleScreen() {
         }
       }
 
+      setEsAdmin(admin);
+      setEstadoSeleccionado(data.estado);
+      setMensajeEstado('');
+      setErrorEstado('');
       setInscripcion(data);
     } catch (err) {
       if (err instanceof ApiRequestError) {
@@ -100,6 +121,42 @@ export default function InscripcionDetalleScreen() {
       cargarInscripcion();
     }, [cargarInscripcion])
   );
+
+  const cambiarEstado = useCallback(async () => {
+    if (!inscripcion || !estadoSeleccionado || guardandoEstado) return;
+
+    setGuardandoEstado(true);
+    setMensajeEstado('');
+    setErrorEstado('');
+
+    try {
+      const actualizada = await cambiarEstadoInscripcion(inscripcion.id, { estado: estadoSeleccionado });
+
+      setInscripcion(actualizada);
+      setEstadoSeleccionado(actualizada.estado);
+      setMensajeEstado('Estado actualizado correctamente.');
+    } catch (err) {
+      if (err instanceof ApiRequestError) {
+        if (err.status === 401) {
+          await clearSession();
+          router.replace('/login');
+          return;
+        }
+        if (err.status === 403) {
+          setErrorEstado('Solo un administrador puede cambiar el estado.');
+          return;
+        }
+        if (err.status === 422) {
+          setErrorEstado('El estado seleccionado no es válido.');
+          return;
+        }
+      }
+
+      setErrorEstado(mensajeDeError(err, 'No se pudo cambiar el estado de la inscripción.'));
+    } finally {
+      setGuardandoEstado(false);
+    }
+  }, [estadoSeleccionado, guardandoEstado, inscripcion, router]);
 
   const color = inscripcion ? colorEstado(inscripcion.estado) : Colors.primary;
   const tituloMateria = nombreMateria || (inscripcion ? `Materia ${inscripcion.materia_id}` : '');
@@ -170,6 +227,26 @@ export default function InscripcionDetalleScreen() {
               </View>
             </View>
 
+            {esAdmin && (
+              <View style={styles.estadoCard}>
+                <Text style={styles.sectionTitle}>Cambiar estado</Text>
+                <SelectInput
+                  label="Nuevo estado"
+                  iconName="fact-check"
+                  options={ESTADO_OPTIONS}
+                  value={estadoSeleccionado}
+                  onChange={(value) => setEstadoSeleccionado(value as EstadoInscripcion)}
+                />
+                {mensajeEstado !== '' && <Text style={styles.mensajeEstado}>{mensajeEstado}</Text>}
+                {errorEstado !== '' && <Text style={styles.errorEstado}>{errorEstado}</Text>}
+                <PrimaryButton
+                  title="Guardar estado"
+                  onPress={cambiarEstado}
+                  isLoading={guardandoEstado}
+                />
+              </View>
+            )}
+
             <TouchableOpacity style={styles.volverButton} onPress={() => router.back()} activeOpacity={0.8}>
               <Text style={styles.volverButtonText}>Volver al listado</Text>
             </TouchableOpacity>
@@ -215,6 +292,12 @@ const styles = StyleSheet.create({
     borderWidth: 1, borderColor: Colors.surfaceVariant, gap: 12,
   },
   sectionTitle: { fontSize: 16, fontWeight: '700', color: Colors.neutral, marginBottom: 4 },
+  estadoCard: {
+    backgroundColor: Colors.white, borderRadius: 12, padding: 16,
+    borderWidth: 1, borderColor: Colors.surfaceVariant,
+  },
+  mensajeEstado: { fontSize: 13, color: '#2E7D32', marginBottom: 8 },
+  errorEstado: { fontSize: 13, color: Colors.error, marginBottom: 8 },
   fila: {
     flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start',
     gap: 16, borderTopWidth: 1, borderTopColor: Colors.surfaceVariant, paddingTop: 12,
