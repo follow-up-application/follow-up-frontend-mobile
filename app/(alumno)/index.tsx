@@ -27,6 +27,7 @@ export default function AlumnoDashboard() {
     { icon: 'fact-check', label: 'Asistencia', onPress: () => router.push('/(alumno)/asistencia') },
     { icon: 'edit-note', label: 'Observaciones', onPress: () => router.push('/(alumno)/observaciones') },
     { icon: 'app-registration', label: 'Inscribirme en una Materia', onPress: () => router.push('/crear-inscripcion' as any) },
+    { icon: 'fact-check', label: 'Mis Inscripciones', onPress: () => router.push('/listado-inscripciones' as any) },
     { icon: 'person', label: 'Mi Perfil', onPress: () => router.push('/(alumno)/perfil') },
   ];
 
@@ -157,6 +158,15 @@ export default function AlumnoDashboard() {
             >
               <MaterialIcons name="app-registration" size={20} color={PRIMARY} />
               <Text style={styles.espacioBtnText}>Inscripción</Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={styles.espacioBtn}
+              onPress={() => router.push('/listado-inscripciones' as any)}
+              activeOpacity={0.75}
+            >
+              <MaterialIcons name="fact-check" size={20} color={PRIMARY} />
+              <Text style={styles.espacioBtnText}>Inscripciones</Text>
             </TouchableOpacity>
           </View>
 
