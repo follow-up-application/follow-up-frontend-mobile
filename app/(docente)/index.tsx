@@ -27,6 +27,7 @@ const acciones = [
   { id: '2', label: 'cargar notas', icono: 'assignment' as const, bg: '#D1C4E9', iconColor: '#4527A0', route: '/(docente)/notas' },
   { id: '3', label: 'crear aviso', icono: 'campaign' as const, bg: '#FCE4EC', iconColor: '#C62828', route: '/(docente)/crear-aviso' },
   { id: '4', label: 'ver agenda', icono: 'calendar-month' as const, bg: '#ECEFF1', iconColor: '#546E7A', route: '/(docente)/agenda' },
+  { id: '5', label: 'ver inscripciones', icono: 'how-to-reg' as const, bg: '#E8EAF6', iconColor: '#3949AB', route: '/inscripciones-materia' },
 ];
 
 const proximasActividades = [
@@ -43,6 +44,7 @@ export default function DocenteDashboard() {
   const drawerItems: DrawerMenuItem[] = [
     { icon: 'dashboard', label: 'Panel Principal', onPress: () => {} },
     { icon: 'class', label: 'Mis Materias', onPress: () => router.push('/(docente)/materias') },
+    { icon: 'how-to-reg', label: 'Inscripciones de una Materia', onPress: () => router.push('/inscripciones-materia' as any) },
     { icon: 'fact-check', label: 'Tomar Asistencia', onPress: () => router.push('/(docente)/asistencia') },
     { icon: 'assignment', label: 'Cargar Notas', onPress: () => router.push('/(docente)/notas') },
     { icon: 'campaign', label: 'Crear Aviso', onPress: () => router.push('/(docente)/crear-aviso') },
